@@ -1,6 +1,7 @@
 import os
 from typing import List, Optional, Tuple
 
+import bm25s
 from pydantic import BaseModel
 
 
@@ -33,7 +34,7 @@ def extract_files(root: str) -> List[str]:
     files: List[str] = []
     for dirpath, _dirnames, filenames in os.walk(root):
         for name in filenames:
-            if name.endswith((".py", ".md")):
+            if name.endswith((".py", ".md", ".txt")):
                 files.append(os.path.join(dirpath, name))
     return sorted(files)
 
@@ -145,6 +146,27 @@ def chunk_markdown(file_path: str, text: str, max_size: int = 2000,
                          max_size, min_size)
 
 
+def chunk_text(file_path: str, text: str, max_size: int = 2000,
+               min_size: int = 200) -> List[Chunk]:
+    """Split a plain text file into chunks of at most max_size characters.
+
+    No header detection ('#' is often a comment, e.g. in CMakeLists.txt):
+    the file is cut on blank lines, then on newlines.
+
+    Args:
+        file_path: Path of the file, stored as is in each chunk.
+        text: Full content of the file.
+        max_size: Maximum number of characters per chunk.
+        min_size: Pieces smaller than this are merged into the previous
+            chunk when the result still fits in max_size.
+
+    Returns:
+        The chunks, in file order.
+    """
+    return _build_chunks(file_path, text, [(0, len(text), "")],
+                         max_size, min_size)
+
+
 def _is_block_start(line: str, indent: str) -> bool:
     """Return True if line starts a def / class / decorator at this indent."""
     if not line.startswith(indent):
@@ -217,3 +239,41 @@ def chunk_python(file_path: str, text: str, max_size: int = 2000,
     """
     sections = _python_sections(text, 0, len(text), "", "", max_size)
     return _build_chunks(file_path, text, sections, max_size, min_size)
+
+
+def build_bm25(chunks: List[Chunk], k1: float = 1.5,
+               b: float = 0.75) -> bm25s.BM25:
+    """Build a BM25 index (bm25s) from chunks (headers + text are indexed).
+
+    Text is split with bm25s.tokenize: lowercase words of 2+ characters,
+    English stopwords removed.
+
+    Args:
+        chunks: The chunks to index, chunk_id = position in this list.
+        k1: Term frequency saturation.
+        b: Document length normalization (0 = none, 1 = full).
+
+    Returns:
+        The bm25s retriever, ready to be saved or queried.
+    """
+    corpus = bm25s.tokenize([f"{c.headers}\n{c.text}" for c in chunks],
+                            return_ids=False, show_progress=False)
+    retriever = bm25s.BM25(k1=k1, b=b)
+    retriever.index(corpus, show_progress=False)
+    return retriever
+
+
+def search_bm25(retriever: bm25s.BM25, query: str,
+                k: int = 10) -> List[Tuple[int, float]]:
+    """Return the k best (chunk_id, score) for query, best first.
+
+    The query is split with bm25s.tokenize, like the chunks. Chunks with
+    a score of 0 (no word in common) are dropped.
+    """
+    tokens = bm25s.tokenize(query, return_ids=False, show_progress=False)[0]
+    n_docs = int(retriever.scores["num_docs"])
+    if not tokens or k <= 0 or n_docs == 0:
+        return []
+    ids, scores = retriever.retrieve([tokens], k=min(k, n_docs),
+                                     show_progress=False)
+    return [(int(i), float(s)) for i, s in zip(ids[0], scores[0]) if s > 0]

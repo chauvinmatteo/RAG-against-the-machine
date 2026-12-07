@@ -1,9 +1,10 @@
+import os
 from typing import List
 
 from tqdm import tqdm
 
-from src.indexer import (Chunk, ChunkIndex, chunk_markdown, chunk_python,
-                         extract_files)
+from src.indexer import (Chunk, ChunkIndex, build_bm25, chunk_markdown,
+                         chunk_python, chunk_text, extract_files)
 from src.io_utils import DataLoadError, read_text, save_model
 
 RAW_DIR = "data/raw"
@@ -32,13 +33,20 @@ class RagCLI():
             except DataLoadError as e:
                 tqdm.write(f"Skipped: {e}")
                 continue
-            chunker = chunk_python if path.endswith(".py") else chunk_markdown
+            if path.endswith(".py"):
+                chunker = chunk_python
+            elif path.endswith(".md"):
+                chunker = chunk_markdown
+            else:
+                chunker = chunk_text
             all_chunks += chunker(path, text, max_size=max_chunk_size)
         try:
             save_model(ChunkIndex(max_chunk_size=max_chunk_size,
                                   chunks=all_chunks),
                        PROCESSED_DIR, "chunks.json")
-        except DataLoadError as e:
+            build_bm25(all_chunks).save(os.path.join(PROCESSED_DIR, "bm25"),
+                                        show_progress=False)
+        except (DataLoadError, OSError) as e:
             print(f"Error: {e}")
             return
         print(f"Ingestion complete! {len(all_chunks)} chunks saved under "
