@@ -1,7 +1,8 @@
 import json
 import os
+import bm25s
 from pydantic import ValidationError, BaseModel
-from src.models import RagDataset, StudentSearchResults
+from src.models import ChunkIndex, RagDataset, StudentSearchResults
 
 
 class DataLoadError(Exception):
@@ -97,3 +98,54 @@ def save_model(model: BaseModel, directory: str, filename: str) -> None:
             f.write(model.model_dump_json(indent=2))
     except OSError as e:
         raise DataLoadError(f"Cannot write '{path}': {e}") from e
+
+
+def load_chunk(path: str) -> ChunkIndex:
+    """Load and validate the chunks saved by the index command.
+
+    Args:
+        path: Path to the chunks JSON file (e.g. data/processed/chunks.json).
+
+    Returns:
+        The validated chunk index.
+
+    Raises:
+        JSONLoadError: If the file does not contain valid JSON.
+        DataLoadError: If the file cannot be read or is not a valid
+            chunk index.
+    """
+    text = read_text(path)
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as e:
+        raise JSONLoadError(f"Invalid json '{path}': {e}") from e
+    try:
+        return ChunkIndex.model_validate(data)
+    except ValidationError as e:
+        raise DataLoadError(f"Invalid chunk index '{path}': "
+                            f"{e.errors()[0]['loc']} "
+                            f"{e.errors()[0]['msg']}") from e
+
+
+def load_bm25(directory: str) -> bm25s.BM25:
+    """Load the bm25s index saved by the index command.
+
+    Args:
+        directory: Directory of the index (e.g. data/processed/bm25).
+
+    Returns:
+        The bm25s retriever, ready to be queried.
+
+    Raises:
+        DataLoadError: If the directory is missing, or if a file of the
+            index is missing or corrupted.
+    """
+    if not os.path.isdir(directory):
+        raise DataLoadError(f"BM25 index not found in '{directory}', "
+                            "run the index command first")
+    try:
+        retriever = bm25s.BM25.load(directory, show_progress=False)
+    except (OSError, ValueError) as e:
+        raise DataLoadError(f"Cannot load BM25 index '{directory}': "
+                            f"{e}, run the index command again") from e
+    return retriever

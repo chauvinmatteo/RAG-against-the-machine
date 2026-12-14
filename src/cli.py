@@ -3,9 +3,10 @@ from typing import List
 
 from tqdm import tqdm
 
-from src.indexer import (Chunk, ChunkIndex, build_bm25, chunk_markdown,
-                         chunk_python, chunk_text, extract_files)
+from src.indexer import (build_bm25, chunk_markdown, chunk_python,
+                         chunk_text, extract_files)
 from src.io_utils import DataLoadError, read_text, save_model
+from src.models import Chunk, ChunkIndex
 
 RAW_DIR = "data/raw"
 PROCESSED_DIR = "data/processed"
