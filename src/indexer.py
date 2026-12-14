@@ -2,24 +2,7 @@ import os
 from typing import List, Optional, Tuple
 
 import bm25s
-from pydantic import BaseModel
-
-
-class Chunk(BaseModel):
-    """A slice of a corpus file.
-
-    text == file_content[first_character_index:last_character_index]
-    """
-    file_path: str
-    first_character_index: int
-    last_character_index: int
-    text: str
-    headers: str = ""
-
-
-class ChunkIndex(BaseModel):
-    max_chunk_size: int
-    chunks: List[Chunk]
+from src.models import Chunk
 
 
 def extract_files(root: str) -> List[str]:

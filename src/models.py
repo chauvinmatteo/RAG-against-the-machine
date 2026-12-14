@@ -51,3 +51,20 @@ class StudentSearchResultsAndAnswer(BaseModel):
     with answers"""
     search_results: List[MinimalAnswer]
     k: int
+
+
+class Chunk(BaseModel):
+    """A slice of a corpus file.
+
+    text == file_content[first_character_index:last_character_index]
+    """
+    file_path: str
+    first_character_index: int
+    last_character_index: int
+    text: str
+    headers: str = ""
+
+
+class ChunkIndex(BaseModel):
+    max_chunk_size: int
+    chunks: List[Chunk]
