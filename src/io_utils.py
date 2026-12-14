@@ -149,3 +149,31 @@ def load_bm25(directory: str) -> bm25s.BM25:
         raise DataLoadError(f"Cannot load BM25 index '{directory}': "
                             f"{e}, run the index command again") from e
     return retriever
+
+
+def load_index(directory: str) -> tuple[ChunkIndex, bm25s.BM25]:
+    """Load chunks.json and bm25/ from directory and check they match.
+
+    Document n of the BM25 index is chunk n of chunks.json, so both must
+    come from the same run of the index command.
+
+    Args:
+        directory: Directory of the index (e.g. data/processed).
+
+    Returns:
+        The chunks and the bm25s retriever.
+
+    Raises:
+        DataLoadError: If a file is missing, corrupted, or the two indexes
+            do not have the same number of chunks.
+    """
+    chunks_path = os.path.join(directory, "chunks.json")
+    bm25_path = os.path.join(directory, "bm25")
+    retriever = load_bm25(bm25_path)
+    chunks = load_chunk(chunks_path)
+    n_docs = retriever.scores["num_docs"]
+    if n_docs != len(chunks.chunks):
+        raise DataLoadError(f"Index mismatch in '{directory}': "
+                            f"{len(chunks.chunks)} chunks but {n_docs} "
+                            "BM25 documents, run the index command again")
+    return chunks, retriever
