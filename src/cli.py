@@ -11,6 +11,7 @@ from src.models import Chunk, ChunkIndex
 RAW_DIR = "data/raw"
 PROCESSED_DIR = "data/processed"
 MAX_CHUNK_SIZE = 2000
+MIN_CHUNK_SIZE = 100
 
 
 class RagCLI():
@@ -23,9 +24,12 @@ class RagCLI():
         Args:
             max_chunk_size: Maximum number of characters per chunk.
         """
-        if not 0 < max_chunk_size <= MAX_CHUNK_SIZE:
-            print(f"Error: --max_chunk_size must be between 1 and "
-                  f"{MAX_CHUNK_SIZE}, got {max_chunk_size}")
+        if (not isinstance(max_chunk_size, int)
+                or isinstance(max_chunk_size, bool)
+                or not MIN_CHUNK_SIZE <= max_chunk_size <= MAX_CHUNK_SIZE):
+            print(f"Error: --max_chunk_size must be an integer between "
+                  f"{MIN_CHUNK_SIZE} and {MAX_CHUNK_SIZE}, "
+                  f"got {max_chunk_size!r}")
             return
         all_chunks: List[Chunk] = []
         for path in tqdm(extract_files(RAW_DIR), desc="Indexing"):
@@ -41,6 +45,10 @@ class RagCLI():
             else:
                 chunker = chunk_text
             all_chunks += chunker(path, text, max_size=max_chunk_size)
+        if not all_chunks:
+            print(f"Error: no file to index in '{RAW_DIR}' "
+                  f"(.py, .md or .txt expected)")
+            return
         try:
             save_model(ChunkIndex(max_chunk_size=max_chunk_size,
                                   chunks=all_chunks),
