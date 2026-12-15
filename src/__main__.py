@@ -3,7 +3,7 @@ from fire import Fire
 
 
 def main() -> None:
-
+    """Run the RAG command-line interface."""
     Fire(RagCLI)
 
 

@@ -15,7 +15,13 @@ MIN_CHUNK_SIZE = 100
 
 
 class RagCLI():
+    """Command-line interface of the RAG, exposed with Python Fire.
+
+    Each public method is a command: uv run python -m src <command>.
+    """
+
     def __init__(self) -> None:
+        """Create the CLI (no state to set up)."""
         pass
 
     def index(self, max_chunk_size: int = MAX_CHUNK_SIZE) -> None:
@@ -62,16 +68,28 @@ class RagCLI():
               f"{PROCESSED_DIR}/")
 
     def search(self) -> None:
+        """Print the top-k sources for a single query."""
         pass
 
     def search_dataset(self) -> None:
+        """Search every question of a dataset and save the results.
+
+        Writes a StudentSearchResults JSON file into the save directory.
+        """
         pass
 
     def answer(self) -> None:
+        """Answer a single query from the retrieved context."""
         pass
 
     def answer_dataset(self) -> None:
+        """Answer every question of a search results file and save them.
+
+        Writes a StudentSearchResultsAndAnswer JSON file into the save
+        directory.
+        """
         pass
 
     def evaluate(self) -> None:
+        """Print the recall@k of search results against a ground truth."""
         pass

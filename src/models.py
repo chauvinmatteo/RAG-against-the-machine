@@ -66,5 +66,9 @@ class Chunk(BaseModel):
 
 
 class ChunkIndex(BaseModel):
+    """All the chunks of the corpus, as saved by the index command.
+
+    chunks[n] is document n of the BM25 index.
+    """
     max_chunk_size: int
     chunks: List[Chunk]
