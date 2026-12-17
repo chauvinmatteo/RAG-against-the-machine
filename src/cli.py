@@ -6,9 +6,10 @@ from tqdm import tqdm
 
 from src.indexer import (build_bm25, chunk_markdown, chunk_python,
                          chunk_text, extract_files)
-from src.io_utils import DataLoadError, read_text, save_model, load_index
+from src.io_utils import (DataLoadError, read_text, save_model,
+                          load_index, load_dataset)
 from src.models import (Chunk, ChunkIndex, MinimalSearchResults,
-                        UnansweredQuestion)
+                        UnansweredQuestion, StudentSearchResults)
 from src.retriever import retrieve
 
 RAW_DIR = "data/raw"
@@ -28,6 +29,23 @@ def _check_k(k: object) -> bool:
     """
     if not isinstance(k, int) or isinstance(k, bool) or k < 1:
         print(f"Error: --k must be an integer of at least 1, got {k!r}",
+              file=sys.stderr)
+        return False
+    return True
+
+
+def _check_path(value: object, option: str) -> bool:
+    """Return True if value is a non-empty path string, else print why.
+
+    Args:
+        value: The value received for the option (Fire may give any type).
+        option: Name of the option, used in the error message.
+
+    Returns:
+        True if value is a non-empty string, False otherwise.
+    """
+    if not isinstance(value, str) or not value.strip():
+        print(f"Error: {option} must be a non-empty path, got {value!r}",
               file=sys.stderr)
         return False
     return True
@@ -114,12 +132,54 @@ class RagCLI():
                                    question=c_query, retrieved_sources=results)
         print(res.model_dump_json(indent=2))
 
-    def search_dataset(self) -> None:
+    def search_dataset(self, dataset_path: str = "", k: int = 10,
+                       save_directory: str = "") -> None:
         """Search every question of a dataset and save the results.
 
-        Writes a StudentSearchResults JSON file into the save directory.
+        Writes a StudentSearchResults JSON file named like the dataset
+        into save_directory.
+
+        Args:
+            dataset_path: Path to a RagDataset JSON file.
+            k: Number of sources to retrieve per question (at least 1).
+            save_directory: Directory where the results are written.
         """
-        pass
+        if not _check_path(dataset_path, "--dataset_path"):
+            return
+        if not _check_path(save_directory, "--save_directory"):
+            return
+        if not _check_k(k):
+            return
+        try:
+            dataset = load_dataset(dataset_path)
+        except DataLoadError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            return
+        if not dataset.rag_questions:
+            print(f"No question in '{dataset_path}'")
+            return
+        try:
+            chunk_index, retriever = load_index(PROCESSED_DIR)
+        except DataLoadError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            return
+        res: list[MinimalSearchResults] = []
+        for question in tqdm(dataset.rag_questions, desc="Searching"):
+            results = retrieve(chunk_index.chunks, retriever,
+                               question.question, k)
+            res_src = MinimalSearchResults(question_id=question.question_id,
+                                           question=question.question,
+                                           retrieved_sources=results)
+            res.append(res_src)
+        search_res = StudentSearchResults(search_results=res, k=k)
+        filename = os.path.basename(dataset_path)
+        save_path = os.path.join(save_directory, filename)
+        try:
+            save_model(search_res, save_directory, filename)
+        except DataLoadError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            return
+        print(f"Saved student_search_results to {save_path}")
 
     def answer(self) -> None:
         """Answer a single query from the retrieved context."""
